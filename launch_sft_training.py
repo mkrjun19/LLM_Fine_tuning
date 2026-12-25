@@ -19,16 +19,24 @@ def parse_args():
     )
     parser.add_argument(
         "--model-id",
-        default="meta-textgeneration-llama-3-2-3b",
+        default="meta-textgeneration-llama-3-2-3b-instruct",
     )
     parser.add_argument("--dataset-prefix", default="llama32-price-sft")
     parser.add_argument("--local-data", default="price-sft-data")
     parser.add_argument("--global-batch-size", type=int, default=32)
-    parser.add_argument("--max-epochs", type=int, default=2)
+    parser.add_argument("--max-epochs", type=int, default=1)
     parser.add_argument("--learning-rate", type=float, default=0.0001)
+    parser.add_argument("--lr-scheduler", choices=["cosine", "constant"], default="cosine")
     parser.add_argument("--warmup-ratio", type=float, default=0.01)
+    parser.add_argument("--weight-decay", type=float, default=0.001)
+    parser.add_argument("--gradient-clipping", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--gradient-clipping-threshold", type=float, default=0.3)
     parser.add_argument("--lora-rank", type=int, default=32)
     parser.add_argument("--lora-alpha", type=int, default=64)
+    parser.add_argument("--lora-dropout", type=float, default=0.1)
+    parser.add_argument("--logging-steps", type=int, default=10)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--merge-weights", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--dataset-max-len", type=int, default=512)
     parser.add_argument("--base-job-name", default="llama32-3b-price-sft")
     parser.add_argument(
@@ -139,15 +147,24 @@ def main():
         role=role_arn,
         accept_eula=True,
         base_job_name=args.base_job_name,
+        mlflow_experiment_name=f"{args.dataset_prefix}-experiments",
     )
 
     trainer.hyperparameters.global_batch_size = args.global_batch_size
     trainer.hyperparameters.max_epochs = args.max_epochs
     trainer.hyperparameters.learning_rate = args.learning_rate
+    trainer.hyperparameters.lr_scheduler = args.lr_scheduler
     trainer.hyperparameters.lr_warmup_steps_ratio = args.warmup_ratio
+    trainer.hyperparameters.weight_decay = args.weight_decay
+    trainer.hyperparameters.gradient_clipping = args.gradient_clipping
+    trainer.hyperparameters.gradient_clipping_threshold = args.gradient_clipping_threshold
     trainer.hyperparameters.lora_rank = args.lora_rank
     trainer.hyperparameters.lora_alpha = args.lora_alpha
+    trainer.hyperparameters.lora_dropout = args.lora_dropout
     trainer.hyperparameters.dataset_max_len = args.dataset_max_len
+    trainer.hyperparameters.logging_steps = args.logging_steps
+    trainer.hyperparameters.seed = args.seed
+    trainer.hyperparameters.merge_weights = args.merge_weights
 
     print("\nHyperparameters:")
     for key, value in trainer.hyperparameters.to_dict().items():
