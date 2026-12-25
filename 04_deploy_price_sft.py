@@ -74,11 +74,14 @@ if MODE in ("all", "deploy"):
         packages["ModelPackageSummaryList"][0]["ModelPackageArn"]
     )
     container = package.inference_specification.containers[0]
-    # The fine-tuning package points to an adapter/model directory; hf_merged contains
-    # the deployed checkpoint that combines the LoRA adapter with the base model.
-    base_uri = container.model_data_source.s3_data_source.s3_uri
-    merged_uri = s3.s3_path_join(base_uri, "checkpoints", "hf_merged") + "/"
-    print(f"Merged model: {merged_uri}")
+    # Match the workshop guide: deploy the complete merged LoRA checkpoint,
+    # not the adapter-only checkpoints/hf/ directory.
+    merged_model_s3_uri = s3.s3_path_join(
+        container.model_data_source.s3_data_source.s3_uri,
+        "checkpoints",
+        "hf_merged",
+    ) + "/"
+    print(f"Merged model: {merged_model_s3_uri}")
 
     image = (
         f"763104351884.dkr.ecr.{config.AWS_REGION}"
@@ -109,7 +112,7 @@ if MODE in ("all", "deploy"):
                 image=image,
                 model_data_source=ModelDataSource(
                     s3_data_source=S3ModelDataSource(
-                        s3_uri=merged_uri,
+                        s3_uri=merged_model_s3_uri,
                         s3_data_type="S3Prefix",
                         compression_type="None",
                     )

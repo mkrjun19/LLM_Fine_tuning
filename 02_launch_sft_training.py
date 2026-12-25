@@ -48,7 +48,6 @@ def parse_args():
     parser.add_argument("--lora-dropout", type=float, default=0.1)
     parser.add_argument("--logging-steps", type=int, default=10)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--merge-weights", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--dataset-max-len", type=int, default=512)
     parser.add_argument("--base-job-name", default="llama32-3b-price-sft")
     parser.add_argument(
@@ -198,7 +197,6 @@ def main():
     trainer.hyperparameters.dataset_max_len = args.dataset_max_len
     trainer.hyperparameters.logging_steps = args.logging_steps
     trainer.hyperparameters.seed = args.seed
-    trainer.hyperparameters.merge_weights = args.merge_weights
 
     print("\nHyperparameters:")
     for key, value in trainer.hyperparameters.to_dict().items():
