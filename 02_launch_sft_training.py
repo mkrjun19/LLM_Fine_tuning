@@ -1,3 +1,14 @@
+"""Upload price data and launch SageMaker serverless LoRA SFT.
+
+This script:
+1. Uploads the prepared train, validation, and test JSONL files to S3.
+2. Registers or reuses SageMaker AI Registry dataset resources.
+3. Creates or reuses a model-package group.
+4. Applies LoRA and training hyperparameters.
+5. Launches a paid SageMaker training job without waiting for completion.
+
+Run 01_prepare_sft_dataset.py before this script.
+"""
 import argparse
 import hashlib
 import json
@@ -14,12 +25,13 @@ from sagemaker.train.sft_trainer import SFTTrainer
 
 
 def parse_args():
+    # These values mirror the notebook defaults and can be overridden for experiments.
     parser = argparse.ArgumentParser(
         description="Upload price data and launch SageMaker Llama 3.2 SFT"
     )
     parser.add_argument(
         "--model-id",
-        default="meta-textgeneration-llama-3-2-3b-instruct",
+        default="meta-textgeneration-llama-3-2-3b",
     )
     parser.add_argument("--dataset-prefix", default="llama32-price-sft")
     parser.add_argument("--local-data", default="price-sft-data")
@@ -52,6 +64,8 @@ def parse_args():
 
 
 def model_package_group_name(model_id):
+    # SageMaker model-package names have a 63-character limit; preserve a readable
+    # base name and append a short deterministic hash only when truncation is required.
     candidate = f"{model_id}-price-sft-mpg"
     if len(candidate) <= 63:
         return candidate
@@ -63,6 +77,7 @@ def model_package_group_name(model_id):
 
 
 def main():
+    # Resolve Studio/local credentials and SageMaker execution role once.
     args = parse_args()
     session = Session()
     region = session.boto_region_name
@@ -77,14 +92,16 @@ def main():
         ) from error
 
     local_data = Path(args.local_data)
+    # Verify all three local split files before creating or changing AWS resources.
     for split_name in ("train", "validation", "test"):
         local_file = local_data / split_name / "dataset.jsonl"
         if not local_file.is_file():
             raise FileNotFoundError(
-                f"Missing {local_file}. Run prepare_sft_dataset.py first."
+                f"Missing {local_file}. Run 01_prepare_sft_dataset.py first."
             )
 
     s3 = boto3.client("s3", region_name=region)
+    # Upload all splits even when already registered because S3 object contents may change.
     s3_paths = {}
     for split_name in ("train", "validation", "test"):
         key = (
@@ -95,27 +112,42 @@ def main():
         s3_paths[split_name] = f"s3://{bucket}/{key}"
         print(f"Uploaded {split_name}: {s3_paths[split_name]}")
 
-    training_dataset = DataSet.create(
-        name=f"{args.dataset_prefix}-train",
-        source=s3_paths["train"],
-        customization_technique=CustomizationTechnique.SFT,
-        wait=True,
-        role=role_arn,
+    def get_or_create_dataset(name, source, technique=None):
+        # Dataset names are versioned resources; reuse an existing name instead of failing
+        # if this script is rerun with the same dataset prefix.
+        try:
+            dataset = DataSet.get(name=name)
+            print(f"Dataset exists: {name}")
+            return dataset
+        except Exception:
+            kwargs = {
+                "name": name,
+                "source": source,
+                "wait": True,
+                "role": role_arn,
+            }
+            if technique is not None:
+                kwargs["customization_technique"] = technique
+            dataset = DataSet.create(**kwargs)
+            print(f"Registered dataset: {name}")
+            return dataset
+
+    training_dataset = get_or_create_dataset(
+        f"{args.dataset_prefix}-train",
+        s3_paths["train"],
+        CustomizationTechnique.SFT,
     )
-    validation_dataset = DataSet.create(
-        name=f"{args.dataset_prefix}-validation",
-        source=s3_paths["validation"],
-        customization_technique=CustomizationTechnique.SFT,
-        wait=True,
-        role=role_arn,
+    validation_dataset = get_or_create_dataset(
+        f"{args.dataset_prefix}-validation",
+        s3_paths["validation"],
+        CustomizationTechnique.SFT,
     )
-    DataSet.create(
-        name=f"{args.dataset_prefix}-test",
-        source=s3_paths["test"],
-        wait=True,
-        role=role_arn,
+    get_or_create_dataset(
+        f"{args.dataset_prefix}-test",
+        s3_paths["test"],
     )
 
+    # Model-package groups are containers for versioned trained models.
     mpg = model_package_group_name(args.model_id)
     try:
         ModelPackageGroup.get(model_package_group_name=mpg)
@@ -136,6 +168,7 @@ def main():
         else f"s3://{bucket}/{args.model_id}-price-sft"
     )
 
+    # Serverless SFT requires no instance selection: SageMaker provisions the compute.
     trainer = SFTTrainer(
         model=args.model_id,
         training_type=TrainingType.LORA,
@@ -150,6 +183,7 @@ def main():
         mlflow_experiment_name=f"{args.dataset_prefix}-experiments",
     )
 
+    # The hyperparameter block is intentionally explicit for reproducibility and auditing.
     trainer.hyperparameters.global_batch_size = args.global_batch_size
     trainer.hyperparameters.max_epochs = args.max_epochs
     trainer.hyperparameters.learning_rate = args.learning_rate
@@ -170,6 +204,7 @@ def main():
     for key, value in trainer.hyperparameters.to_dict().items():
         print(f"  {key}: {value}")
 
+    # Launch asynchronously so Studio or the terminal can close while training runs.
     training_job = trainer.train(wait=False)
     job_name = training_job.training_job_name
 

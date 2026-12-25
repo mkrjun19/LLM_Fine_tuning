@@ -1,3 +1,9 @@
+"""Prepare the price JSONL dataset for SageMaker supervised fine-tuning.
+
+This script validates the source file, creates a reproducible train/validation/test
+split, and writes one JSON object per line in SageMaker's prompt/completion format.
+It performs no AWS operations and is safe to run locally or in SageMaker Studio.
+"""
 import argparse
 import json
 import random
@@ -6,6 +12,7 @@ from pathlib import Path
 
 
 def parse_args():
+    # Keep the CLI values here so this script can be rerun with custom splits.
     parser = argparse.ArgumentParser(
         description="Validate and split output.jsonl for SageMaker SFT"
     )
@@ -19,6 +26,7 @@ def parse_args():
 
 
 def main():
+    # Resolve input/output paths at runtime so the script works from the repository root.
     args = parse_args()
     input_path = Path(args.input)
     output_dir = Path(args.output_dir)
@@ -27,6 +35,7 @@ def main():
         raise FileNotFoundError(f"Dataset not found: {input_path}")
 
     records = []
+    # Read JSONL line by line to avoid loading the full 20,000-record dataset at once.
     with input_path.open("r", encoding="utf-8") as source:
         for line_number, line in enumerate(source, start=1):
             if not line.strip():
@@ -55,12 +64,14 @@ def main():
 
             records.append(record)
 
+    # Fail before writing files if the requested split would be larger than the source.
     requested = args.train_count + args.validation_count + args.test_count
     if requested > len(records):
         raise ValueError(
             f"Requested {requested} rows, but the dataset contains {len(records)}"
         )
 
+    # Shuffle once with a fixed seed so reruns create a reproducible split.
     random.Random(args.seed).shuffle(records)
     train_end = args.train_count
     validation_end = train_end + args.validation_count
@@ -71,6 +82,7 @@ def main():
         "test": records[validation_end:validation_end + args.test_count],
     }
 
+    # Replace only the generated split directory before writing fresh JSONL files.
     shutil.rmtree(output_dir, ignore_errors=True)
     for split_name, rows in splits.items():
         split_dir = output_dir / split_name

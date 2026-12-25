@@ -1,86 +1,116 @@
-# Llama 3.2 Price Fine-Tuning with Amazon SageMaker
+# Llama 3.2 Price Fine-Tuning on Amazon SageMaker
 
-This repository prepares `output.jsonl` and launches supervised fine-tuning (SFT) with LoRA for Llama 3.2 3B Instruct in Amazon SageMaker Studio.
+This repository fine-tunes **Llama 3.2 3B Instruct** on `output.jsonl` using SageMaker serverless supervised fine-tuning (SFT) with LoRA.
 
-## Workflow
+The complete workflow is implemented in [SageMaker_Llama32_Price_Tuning.ipynb](./SageMaker_Llama32_Price_Tuning.ipynb). Run the notebook from SageMaker Studio and execute the cells in order.
+
+## Complete Notebook Workflow
 
 ```text
 output.jsonl
     |
     v
-prepare_sft_dataset.py
+01_prepare_sft_dataset.py
     |
-    +-- price-sft-data/train/dataset.jsonl       18,000 examples
-    +-- price-sft-data/validation/dataset.jsonl   1,000 examples
-    +-- price-sft-data/test/dataset.jsonl         1,000 examples
-    |
-    v
-launch_sft_training.py
-    |
-    +-- Upload JSONL files to Amazon S3
-    +-- Register datasets in the SageMaker AI Registry
-    +-- Create or reuse a SageMaker Model Package Group
-    +-- Launch serverless LoRA SFT
-    +-- Save run details to sagemaker_sft_run.json
+    +-- train/dataset.jsonl        18,000 records
+    +-- validation/dataset.jsonl      1,000 records
+    +-- test/dataset.jsonl            1,000 records
     |
     v
-monitor_sft_training.py
+02_launch_sft_training.py
+    |
+    +-- Upload JSONL files to S3
+    +-- Register SageMaker datasets
+    +-- Create or reuse the model package group
+    +-- Launch serverless LoRA training
+    +-- Write sagemaker_sft_run.json
     |
     v
-SageMaker Model Package
+03_monitor_sft_training.py
+    |
+    v
+SageMaker model package
+    |
+    +-- 04_deploy_price_sft.py
+    +-- 04b_deploy_price_base.py
+    +-- 04c_ab_compare_price.py
+    +-- 03_evaluate_price_sft.py
 ```
 
 ## Repository Files
 
-| File | Purpose |
-|---|---|
-| [prepare_sft_dataset.py](./prepare_sft_dataset.py) | Validates, shuffles, and splits `output.jsonl` |
-| [launch_sft_training.py](./launch_sft_training.py) | Uploads data, registers datasets, and launches training |
-| [monitor_sft_training.py](./monitor_sft_training.py) | Polls and reports SageMaker training status |
-| [SageMaker_Llama32_Price_Tuning.ipynb](./SageMaker_Llama32_Price_Tuning.ipynb) | Notebook entry point and model-package lookup |
-| [output.jsonl](./output.jsonl) | Original 20,000-record price dataset |
+| File | Notebook step | Purpose |
+|---|---|---|
+| [01_prepare_sft_dataset.py](./01_prepare_sft_dataset.py) | 1 | Validate, shuffle, and split `output.jsonl` |
+| [02_launch_sft_training.py](./02_launch_sft_training.py) | 2 | Upload data, register datasets, and launch SFT |
+| [03_monitor_sft_training.py](./03_monitor_sft_training.py) | 3 | Poll the SageMaker training job |
+| [SageMaker_Llama32_Price_Tuning.ipynb](./SageMaker_Llama32_Price_Tuning.ipynb) | Main | Run the complete workflow |
+| [04_deploy_price_sft.py](./04_deploy_price_sft.py) | 5 | Deploy, smoke-test, and tear down the fine-tuned model |
+| [04b_deploy_price_base.py](./04b_deploy_price_base.py) | 6 | Deploy, test, and tear down the base model |
+| [04c_ab_compare_price.py](./04c_ab_compare_price.py) | 6 | Compare base and fine-tuned predictions |
+| [03_evaluate_price_sft.py](./03_evaluate_price_sft.py) | 7 | Run managed custom-scorer evaluation |
+| [price_scorer.py](./price_scorer.py) | Supporting | Parse and score generated prices |
+| [price_sft_config.py](./price_sft_config.py) | Supporting | Shared region, role, model, and naming settings |
+| [output.jsonl](./output.jsonl) | Input | 20,000 prompt/completion records |
 
 ## Prerequisites
 
-### SageMaker Region
+### SageMaker Studio
 
-Use a Region that supports SageMaker serverless model customization:
+Open SageMaker Studio JupyterLab and clone this repository. Use a Python kernel and open [SageMaker_Llama32_Price_Tuning.ipynb](./SageMaker_Llama32_Price_Tuning.ipynb).
+
+### Supported Region
+
+Use a Region with SageMaker serverless model customization:
 
 - `us-east-1`
 - `us-west-2`
 - `eu-west-1`
 - `ap-northeast-1`
 
-### SageMaker Studio
+### IAM and Quotas
 
-Clone this repository into SageMaker Studio JupyterLab. Start a Python kernel and open a Studio terminal.
+The Studio execution role needs permissions to:
 
-### IAM Permissions
+- Create and describe SageMaker training jobs
+- Create model-package groups and model packages
+- Create and read SageMaker AI Registry datasets
+- Read and write the SageMaker default S3 bucket
+- Write SageMaker training output
+- Write CloudWatch training logs
 
-The Studio execution role must allow:
+For deployment, the role also needs SageMaker endpoint, model, endpoint-config, and inference-component permissions.
 
-- Creating and describing SageMaker training jobs
-- Creating and describing model-package groups and model packages
-- Creating and reading SageMaker AI Registry datasets
-- Reading and writing the SageMaker default S3 bucket
-- Writing SageMaker training output
-- Logging to CloudWatch Logs
-
-Do not continue until SageMaker Studio can use this role successfully.
+Confirm that serverless customization and endpoint quota are available before continuing.
 
 ### Budget Safety
 
-Create an AWS Budget for SageMaker or set a budget alert before launching training. Serverless training does not use a persistent endpoint, but it is still a paid SageMaker job.
+Create an AWS Budget or cost alert before running the training or deployment cells.
 
-## 1. Install Dependencies
+Training and endpoints are paid resources:
+
+- Serverless training: pay for customization processing
+- Fine-tuned/base endpoints: `ml.g5.xlarge` inference-hour billing
+- S3 and CloudWatch: storage and log usage
+
+## Run the Notebook
+
+Open [SageMaker_Llama32_Price_Tuning.ipynb](./SageMaker_Llama32_Price_Tuning.ipynb) and execute the cells in this order.
+
+### Notebook Setup
+
+The setup cells:
+
+1. Install `requirements.txt`
+2. Verify that all required scripts and `output.jsonl` exist
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-## 2. Prepare the Dataset
+## 1. Prepare and Validate the Dataset
 
-The source file is JSON Lines. Each record must contain exactly these fields:
+The input format is one JSON object per line:
 
 ```json
 {
@@ -89,67 +119,61 @@ The source file is JSON Lines. Each record must contain exactly these fields:
 }
 ```
 
-Create the recommended split:
+The preparation script validates all source records, shuffles them with seed `42`, and creates three splits:
 
-```bash
-python prepare_sft_dataset.py
-```
-
-Default output:
-
-| Split | Records | File |
+| Split | Records | Output |
 |---|---:|---|
 | Training | 18,000 | `price-sft-data/train/dataset.jsonl` |
 | Validation | 1,000 | `price-sft-data/validation/dataset.jsonl` |
 | Test | 1,000 | `price-sft-data/test/dataset.jsonl` |
 
-The split is deterministic because the script uses seed `42`.
-
-Customize the split or seed:
+Run directly:
 
 ```bash
-python prepare_sft_dataset.py \
+python 01_prepare_sft_dataset.py
+```
+
+Custom counts:
+
+```bash
+python 01_prepare_sft_dataset.py \
   --train-count 18000 \
   --validation-count 1000 \
   --test-count 1000 \
   --seed 42
 ```
 
-The script rejects invalid JSON, missing or extra fields, non-string values, empty prompts or completions, and requested row counts larger than the source dataset.
+The script rejects invalid JSON, missing or extra fields, non-string values, empty values, and a requested split that is larger than the source dataset.
 
-## 3. Launch the SageMaker Training Job
+The notebook also counts and asserts the expected split sizes after preparation.
 
-Run:
+## 2. Launch Serverless LoRA SFT
+
+Run the launch script:
 
 ```bash
-python launch_sft_training.py
+python 02_launch_sft_training.py
 ```
 
-The script:
+The script performs these operations:
 
-1. Uploads all three dataset splits to the SageMaker default S3 bucket
-2. Registers them as SFT datasets in the SageMaker AI Registry
-3. Creates or reuses a model package group
-4. Launches Llama 3.2 3B LoRA SFT
-5. Writes job and model-package details to `sagemaker_sft_run.json`
+1. Uploads train, validation, and test JSONL files to S3
+2. Registers or reuses SageMaker AI Registry datasets
+3. Creates or reuses the model package group
+4. Launches `meta-textgeneration-llama-3-2-3b`
+5. Writes `sagemaker_sft_run.json`
 
-Default model:
+The SageMaker launch cell starts paid serverless training.
 
-```text
-meta-textgeneration-llama-3-2-3b-instruct
-```
-
-## 4. Training Configuration
-
-The default settings translate the Colab Hugging Face parameters into SageMaker serverless SFT parameters.
+### Default Hyperparameters
 
 | Setting | Default | Purpose |
 |---|---:|---|
-| `max_epochs` | `1` | One complete pass through the training split |
-| `global_batch_size` | `32` | Examples processed in each optimizer step |
+| `max_epochs` | `1` | One pass through the training split |
+| `global_batch_size` | `32` | Examples per optimizer step |
 | `learning_rate` | `0.0001` | LoRA adapter update size |
-| `lr_scheduler` | `cosine` | Gradually changes the learning rate |
-| `lr_warmup_steps_ratio` | `0.01` | Fraction of training used to warm up the learning rate |
+| `lr_scheduler` | `cosine` | Learning-rate decay schedule |
+| `lr_warmup_steps_ratio` | `0.01` | Learning-rate warmup fraction |
 | `weight_decay` | `0.001` | L2 regularization |
 | `gradient_clipping` | `true` | Prevents unstable large updates |
 | `gradient_clipping_threshold` | `0.3` | Maximum gradient norm |
@@ -157,15 +181,14 @@ The default settings translate the Colab Hugging Face parameters into SageMaker 
 | `lora_alpha` | `64` | LoRA update scaling |
 | `lora_dropout` | `0.1` | LoRA regularization |
 | `dataset_max_len` | `512` | Maximum prompt plus completion token length |
-| `logging_steps` | `10` | Logs metrics every 10 optimizer steps |
+| `logging_steps` | `10` | Metric log interval |
 | `seed` | `42` | Reproducibility seed |
-| `temperature` | `0.7` | Evaluation generation temperature |
-| `merge_weights` | `true` | Merge the LoRA adapter into the final model |
+| `merge_weights` | `true` | Merge the adapter into the final model |
 
-Override individual settings from the terminal:
+Override settings:
 
 ```bash
-python launch_sft_training.py \
+python 02_launch_sft_training.py \
   --max-epochs 1 \
   --learning-rate 0.0001 \
   --lora-rank 32 \
@@ -174,57 +197,60 @@ python launch_sft_training.py \
   --logging-steps 10
 ```
 
-View every supported launch option:
+View every supported option:
 
 ```bash
-python launch_sft_training.py --help
+python 02_launch_sft_training.py --help
 ```
 
-## 5. Monitor Training
+## 3. Monitor Training
 
-Poll the job launched by this repository:
+The notebook runs:
 
 ```bash
-python monitor_sft_training.py
+python 03_monitor_sft_training.py --interval 60
+```
+
+It reads `sagemaker_sft_run.json` and waits for:
+
+- `Completed`
+- `Failed`
+- `Stopped`
+
+It also prints CloudWatch log commands where possible.
+
+Run monitoring independently:
+
+```bash
+python 03_monitor_sft_training.py
 ```
 
 Monitor an existing job:
 
 ```bash
-python monitor_sft_training.py \
+python 03_monitor_sft_training.py \
   --job-name <training-job-name>
 ```
 
-The monitor:
-
-- Prints the SageMaker status and secondary status
-- Prints the CloudWatch log command
-- Exits successfully only after status becomes `Completed`
-- Reports the failure reason if the job fails or stops
-
-Do not launch another serverless customization job until the current job finishes. Serverless customization commonly has one active job per Region.
-
-## 6. View Logs and Metrics
-
 ### SageMaker Console
 
-Open **Amazon SageMaker AI > Training Jobs**, select the job, and inspect:
+Open **Amazon SageMaker AI > Training Jobs** and inspect:
 
-- Job status
+- Training status
 - Training and validation metrics
 - CloudWatch logs
-- Output S3 location
+- S3 output location
 - Output model package ARN
 
 ### CloudWatch Logs
 
-The training log group is:
+Log group:
 
 ```text
 /aws/sagemaker/TrainingJobs
 ```
 
-For a live log stream:
+Example:
 
 ```bash
 aws logs tail /aws/sagemaker/TrainingJobs \
@@ -233,58 +259,27 @@ aws logs tail /aws/sagemaker/TrainingJobs \
   --log-stream-name-prefix <training-job-name>
 ```
 
-Change `us-east-1` to the Region used for training.
-
 ### MLflow
 
-The launch script registers an MLflow experiment name:
+The launch script names the experiment:
 
 ```text
 <dataset-prefix>-experiments
 ```
 
-Open the SageMaker MLflow experience in Studio to compare metrics across jobs.
+Open the SageMaker MLflow experience in Studio to compare jobs.
 
-## 7. Monitor for Overfitting
+## 4. Locate the Latest Model Package
 
-Compare training loss and validation loss throughout training:
+After training completes, the notebook reads `sagemaker_sft_run.json`, queries the model package group, and prints the latest package ARN.
 
-- Validation loss decreasing with training loss: healthy training
-- Validation loss increasing while training loss decreases: overfitting
-- Both losses flat: learning rate or rank may be insufficient
-- Training loss falls rapidly but validation loss is unstable: reduce epochs or learning rate
+The notebook stores it in:
 
-
-
-It therefore does not publish intermediate LoRA checkpoints at selected optimizer steps. The final successful model package is the primary output.
-
-To compare epochs safely:
-
-```bash
-python launch_sft_training.py \
-  --dataset-prefix llama32-price-sft-e1 \
-  --base-job-name llama32-price-sft-e1 \
-  --max-epochs 1
+```python
+LATEST_MODEL_PACKAGE_ARN
 ```
 
-After the epoch-1 job completes, run:
-
-```bash
-python launch_sft_training.py \
-  --dataset-prefix llama32-price-sft-e2 \
-  --base-job-name llama32-price-sft-e2 \
-  --max-epochs 2
-```
-
-Compare validation loss and test-set price accuracy. Use the epoch-1 package if epoch 2 performs worse or validation loss rises.
-
-For intermediate checkpoints, use SageMaker serverful Training Jobs with a recipe or a custom training loop such as the SageMaker Training Session APIs.
-
-## 8. Find the Final Model Package
-
-After the training job completes, open [SageMaker_Llama32_Price_Tuning.ipynb](./SageMaker_Llama32_Price_Tuning.ipynb) and run the model-package lookup cell.
-
-The final package is also discoverable from:
+It also returns the package from:
 
 ```bash
 aws sagemaker list-model-packages \
@@ -294,67 +289,169 @@ aws sagemaker list-model-packages \
   --max-results 1
 ```
 
-The package group and training job name are saved in:
+Do not deploy until training reports `Completed`.
 
-```text
-sagemaker_sft_run.json
+## 5. Deploy and Smoke-Test the Fine-Tuned Model
+
+This notebook step creates an `ml.g5.xlarge` endpoint and charges inference-hour pricing.
+
+Deploy:
+
+```bash
+python 04_deploy_price_sft.py deploy
 ```
 
-## 9. Deploy and Test
+Smoke-test using the first test record:
 
-Deploy the latest model package from:
-
-1. The SageMaker console
-2. The SageMaker model-package lookup in the tuning notebook
-3. A deployment script using the returned package ARN
-
-Test prompt:
-
-```text
-What does this cost to the nearest dollar?
-
-Title: Mini Electric Air Duster Fan
-Category: Electronics
-Brand: Kica
-Description: Ultra-compact electric air duster with adjustable speed.
-Details: Compact, rechargeable, and suitable for cleaning and inflation.
-
-Price is $
+```bash
+python 04_deploy_price_sft.py test
 ```
 
-Expected response shape:
+The fine-tuned endpoint script:
 
-```text
-79.00
+- Resolves the latest model package
+- Locates `/checkpoints/hf_merged/`
+- Creates a SageMaker model
+- Creates endpoint configuration
+- Creates an endpoint
+- Creates an inference component
+- Invokes one test prompt
+- Parses and compares the generated price
+
+The smoke-test command does not stop the endpoint.
+
+## 6. Optional Base and Fine-Tuned A/B Comparison
+
+Deploy the untouched JumpStart Llama 3.2 3B model:
+
+```bash
+python 04b_deploy_price_base.py deploy
 ```
 
-Delete the endpoint after testing to stop inference billing.
+Run a local A/B comparison:
 
-## 10. Cleanup
+```bash
+python 04c_ab_compare_price.py 100
+```
 
-- Stop the SageMaker Studio Jupyter app when inactive
-- Delete any inference endpoints
-- Delete inference endpoint configurations if no longer needed
-- Keep datasets and model packages while they are needed for lineage or rollback
-- Remove or archive temporary local `price-sft-data/` files if storage is limited
+The comparison:
+
+- Reads test split records
+- Invokes the base model
+- Invokes the fine-tuned model
+- Extracts numeric prices
+- Reports exact-match, within-$1, validity, absolute-error, and reward metrics
+
+Set the record count to a smaller value for quick testing:
+
+```bash
+python 04c_ab_compare_price.py 10
+```
+
+## 7. Optional Managed Custom-Scorer Evaluation
+
+Managed evaluation requires:
+
+- `MLFLOW_TRACKING_SERVER_ARN`
+- `LAMBDA_ROLE_ARN`
+
+Set the values in the notebook:
+
+```python
+import os
+
+os.environ["MLFLOW_TRACKING_SERVER_ARN"] = (
+    "arn:aws:sagemaker:<region>:<account>:"
+    "mlflow-tracking-server/<name>"
+)
+os.environ["LAMBDA_ROLE_ARN"] = (
+    "arn:aws:iam::<account>:role/<lambda-evaluator-role>"
+)
+```
+
+Then launch managed evaluation:
+
+```bash
+python 03_evaluate_price_sft.py
+```
+
+The script uses [price_scorer.py](./price_scorer.py) to measure:
+
+- Valid numeric response
+- Exact price match
+- Price within one dollar
+- Absolute dollar error
+
+The A/B script is the quota-free local alternative and does not require an MLflow tracking server.
+
+## 8. Tear Down Resources
+
+The notebook ends with teardown cells. Delete endpoints after testing:
+
+```bash
+python 04_deploy_price_sft.py teardown
+python 04b_deploy_price_base.py teardown
+```
+
+The fine-tuned teardown removes:
+
+- Inference component
+- Endpoint
+- Endpoint configuration
+- Model
+
+The base teardown removes the base endpoint and its endpoint resources.
+
+Keep datasets and model packages when model lineage or rollback is required. Stop the Studio Jupyter application when not in use.
+
+## Overfitting and Epoch Comparison
+
+Use validation loss and test accuracy together:
+
+- Validation loss decreasing with training loss: healthy training
+- Validation loss increasing while training loss decreases: overfitting
+- Both losses flat: increase learning capacity or review hyperparameters
+- Training loss decreases sharply: reduce epochs or learning rate
+
+The serverless SFT API does not expose Hugging Face-style `save_steps`, `save_strategy`, or `save_total_limit`. It does not provide intermediate checkpoints at every optimizer step.
+
+For epoch comparison, train separate jobs:
+
+```bash
+python 02_launch_sft_training.py \
+  --dataset-prefix llama32-price-sft-e1 \
+  --base-job-name llama32-price-sft-e1 \
+  --max-epochs 1
+```
+
+```bash
+python 02_launch_sft_training.py \
+  --dataset-prefix llama32-price-sft-e2 \
+  --base-job-name llama32-price-sft-e2 \
+  --max-epochs 2
+```
+
+Compare validation loss and test-set accuracy. Keep the epoch-1 model package if epoch 2 performs worse or validation loss rises.
+
+Use SageMaker serverful Training Jobs or Training Session APIs for custom save/checkpoint intervals.
 
 ## Troubleshooting
 
 ### Role Cannot Assume Itself
 
-Confirm `ROLE_ARN` points to the SageMaker execution role, including its `/service-role/` path if the role is under that path.
+Confirm `ROLE_ARN` points to the SageMaker execution role, including `/service-role/` when the role is stored under that IAM path.
 
 ### Unsupported Model ID
 
-Confirm that the model ID is available in your Region and is listed by the SageMaker model customization supported-model table.
+Confirm `meta-textgeneration-llama-3-2-3b` is supported in the selected Region.
 
 ### Dataset Registration Fails
 
-Confirm:
+Check:
 
-- `price-sft-data/` contains all three splits
-- Each file has valid JSONL records
-- The execution role can access the default S3 bucket
+- `price-sft-data/train`, `validation`, and `test` exist
+- JSONL files contain valid prompt/completion records
+- The execution role can access the SageMaker default S3 bucket
 - SageMaker AI Registry access is enabled
 
 ### Training Fails Before the First Step
@@ -362,11 +459,29 @@ Confirm:
 Check:
 
 - Dataset field names
-- Sequence length
+- Dataset sequence length
 - Execution-role permissions
 - Model EULA acceptance
 - Active serverless customization quota
 
 ### Validation Loss Is Missing
 
-Confirm `validation_dataset` was registered and passed to `SFTTrainer`. The launch script always passes the validation dataset from `price-sft-data/validation/dataset.jsonl`.
+Confirm `price-sft-data/validation/dataset.jsonl` was registered and passed as `validation_dataset`.
+
+### Endpoint Deployment Fails
+
+Check:
+
+- Training is `Completed`
+- A model package exists in the model package group
+- Endpoint quota is available
+- `ml.g5.xlarge` is available in the Region
+- Execution role can retrieve and deploy the model artifacts
+
+## Cleanup Checklist
+
+- Stop the SageMaker Studio Jupyter application
+- Delete fine-tuned and base endpoints
+- Delete endpoint configurations and unused models
+- Keep datasets and model packages that are required for reproducibility
+- Review S3, CloudWatch, and SageMaker cost usage

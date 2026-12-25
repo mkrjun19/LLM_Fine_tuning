@@ -1,3 +1,8 @@
+"""Monitor a SageMaker serverless SFT training job.
+
+The job details are read from sagemaker_sft_run.json unless an explicit job name is
+provided. This script is safe to stop and restart while the AWS training job continues.
+"""
 import argparse
 import json
 import time
@@ -6,6 +11,7 @@ from sagemaker.core.resources import TrainingJob
 
 
 def parse_args():
+    # --interval controls local polling only; it does not change SageMaker job settings.
     parser = argparse.ArgumentParser(
         description="Monitor a SageMaker serverless SFT training job"
     )
@@ -19,6 +25,7 @@ def parse_args():
 
 
 def main():
+    # Prefer an explicit job name for monitoring an existing or historical run.
     args = parse_args()
     job_name = args.job_name
 
@@ -35,6 +42,7 @@ def main():
         pass
 
     while True:
+        # TrainingJob.get performs one read; no AWS resources are created or deleted here.
         job = TrainingJob.get(training_job_name=job_name)
         print(
             f"{time.strftime('%H:%M:%S')}  "
