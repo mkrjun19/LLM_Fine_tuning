@@ -183,7 +183,6 @@ The SageMaker launch cell starts paid serverless training.
 | `dataset_max_len` | `512` | Maximum prompt plus completion token length |
 | `logging_steps` | `10` | Metric log interval |
 | `seed` | `42` | Reproducibility seed |
-| `merge_weights` | `true` | Merge the adapter into the final model |
 
 Override settings:
 
