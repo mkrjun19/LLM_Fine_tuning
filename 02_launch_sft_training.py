@@ -35,7 +35,7 @@ def parse_args():
     )
     parser.add_argument("--dataset-prefix", default="llama32-price-sft")
     parser.add_argument("--local-data", default="price-sft-data")
-    parser.add_argument("--global-batch-size", type=int, default=32)
+    parser.add_argument("--global-batch-size", type=int, default=64)
     parser.add_argument("--max-epochs", type=int, default=1)
     parser.add_argument("--learning-rate", type=float, default=0.0001)
     parser.add_argument("--lr-scheduler", choices=["cosine", "constant"], default="cosine")
