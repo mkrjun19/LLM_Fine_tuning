@@ -160,7 +160,7 @@ The script performs these operations:
 1. Uploads train, validation, and test JSONL files to S3
 2. Registers or reuses SageMaker AI Registry datasets
 3. Creates or reuses the model package group
-4. Launches `meta-textgeneration-llama-3-2-3b`
+4. Launches `meta-textgeneration-llama-3-2-3b-instruct`
 5. Writes `sagemaker_sft_run.json`
 
 The SageMaker launch cell starts paid serverless training.
@@ -443,7 +443,7 @@ Confirm `ROLE_ARN` points to the SageMaker execution role, including `/service-r
 
 ### Unsupported Model ID
 
-Confirm `meta-textgeneration-llama-3-2-3b` is supported in the selected Region.
+Confirm `meta-textgeneration-llama-3-2-3b-instruct` is supported in the selected Region.
 
 ### Dataset Registration Fails
 

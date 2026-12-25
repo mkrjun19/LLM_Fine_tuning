@@ -31,7 +31,7 @@ def parse_args():
     )
     parser.add_argument(
         "--model-id",
-        default="meta-textgeneration-llama-3-2-3b",
+        default="meta-textgeneration-llama-3-2-3b-instruct",
     )
     parser.add_argument("--dataset-prefix", default="llama32-price-sft")
     parser.add_argument("--local-data", default="price-sft-data")

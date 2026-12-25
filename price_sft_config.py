@@ -25,7 +25,7 @@ LAMBDA_ROLE_ARN = os.environ.get("LAMBDA_ROLE_ARN", "")
 
 BASE_MODEL_ID = os.environ.get(
     "PRICE_BASE_MODEL_ID",
-    "meta-textgeneration-llama-3-2-3b",
+    "meta-textgeneration-llama-3-2-3b-instruct",
 )
 DATASET_PREFIX = os.environ.get("PRICE_DATASET_PREFIX", "llama32-price-sft")
 
